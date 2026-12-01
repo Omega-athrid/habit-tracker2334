@@ -37,6 +37,19 @@ function clean(text) {
     .trim();
 }
 
+// iPhone/Safari solo deja hablar si el audio arrancó durante un toque del usuario.
+// Llamamos a esto en el mismo toque (antes de esperar a la IA) para "despertar" la voz.
+let unlocked = false;
+export function unlockSpeech() {
+  if (!synth || unlocked) return;
+  try {
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0; u.rate = 2;
+    synth.speak(u);
+    unlocked = true;
+  } catch {}
+}
+
 let speakingCb = null;
 export function stopSpeaking() { if (synth) synth.cancel(); speakingCb?.(false); speakingCb = null; }
 export const isSpeaking = () => !!synth?.speaking;
@@ -47,6 +60,7 @@ export function speak(text, onState) {
   stopSpeaking();
   const parts = clean(text).match(/[^.!?¿¡]+[.!?]*|[¿¡][^?!]+[?!]/g)?.map((s) => s.trim()).filter(Boolean) || [];
   if (!parts.length) return;
+  if (!voice) pickVoice(); // en iPhone las voces cargan tarde
   speakingCb = onState || null;
   speakingCb?.(true);
   parts.forEach((p, i) => {

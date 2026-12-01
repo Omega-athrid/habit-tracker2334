@@ -4,7 +4,7 @@ import { sfx } from "./sound.js";
 import { ui } from "./icons.js";
 import { longDate } from "./dates.js";
 import { AREAS } from "./goals.js";
-import { canSpeak, canListen, speak, stopSpeaking, listen, stopListening, isAutoVoice, setAutoVoice } from "./voice.js";
+import { canSpeak, canListen, speak, stopSpeaking, listen, stopListening, isAutoVoice, setAutoVoice, unlockSpeech } from "./voice.js";
 
 export function renderCoach(main, ctx) {
   const { S } = ctx;
@@ -129,6 +129,7 @@ function renderChat(body, ctx) {
     if (busy) return;
     text = (text || "").trim();
     if (!text && !morning) return;
+    if (morning || viaVoice || isAutoVoice()) unlockSpeech(); // iPhone: despertar la voz en este toque
     busy = true; sendBtn.disabled = true;
     if (!S.chat.length) list.innerHTML = "";
     const shown = morning ? "☀️ Buen día" : text;
@@ -177,7 +178,7 @@ function renderChat(body, ctx) {
   }
   if (micBtn) micBtn.onclick = () => {
     if (listening) { callMode = false; stopListening(); return; }
-    callMode = false; stopSpeaking(); sfx.tap(); startListening();
+    callMode = false; unlockSpeech(); stopSpeaking(); sfx.tap(); startListening();
   };
 
   if (S.chat) paint();
