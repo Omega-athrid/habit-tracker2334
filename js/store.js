@@ -31,6 +31,10 @@ const normalizeGoal = (g) => ({ id: g.id, title: g.title, why: g.why || "", area
 const normalizeTask = (t) => ({ id: t.id, goal_id: t.goal_id || null, title: t.title, due_date: t.due_date || null, done: !!t.done, done_at: t.done_at || null, created_at: t.created_at || new Date().toISOString() });
 const NEEDS_CLOUD = "El coach con IA necesita una cuenta (Supabase configurado).";
 
+// Si el usuario llega desde el mail de "olvidé mi contraseña", la URL trae type=recovery.
+// Lo leemos antes de que Supabase limpie la URL.
+const RECOVERY = /type=recovery/.test(location.hash);
+
 // ─── Supabase ───────────────────────────────────────────────────────────
 function supabaseStore() {
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -41,7 +45,12 @@ function supabaseStore() {
   return {
     mode: "supabase",
     async getUser() { const { data } = await sb.auth.getSession(); return data.session?.user ?? null; },
-    onAuthChange(cb) { sb.auth.onAuthStateChange((_ev, session) => cb(session?.user ?? null)); },
+    onAuthChange(cb) { sb.auth.onAuthStateChange((ev, session) => cb(session?.user ?? null, ev)); },
+    isRecovery: RECOVERY,
+    async resetPassword(email) {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); err(error);
+    },
+    async updatePassword(password) { const { error } = await sb.auth.updateUser({ password }); err(error); },
     async signIn(email, password) {
       const { data, error } = await sb.auth.signInWithPassword({ email, password }); err(error); return data.user;
     },
@@ -149,6 +158,8 @@ function translateAuthError(msg = "") {
   if (m.includes("already registered")) return "Ese email ya tiene cuenta. Probá iniciar sesión.";
   if (m.includes("password should be")) return "La contraseña tiene que tener al menos 6 caracteres.";
   if (m.includes("rate limit")) return "Demasiados intentos. Esperá un ratito y probá de nuevo.";
+  if (m.includes("should be different")) return "La contraseña nueva tiene que ser distinta a la anterior.";
+  if (m.includes("unable to validate email") || m.includes("invalid format")) return "Ese email no parece válido.";
   if (m.includes("failed to fetch") || m.includes("network")) return "Sin conexión. Revisá tu internet.";
   return msg || "Algo salió mal.";
 }
@@ -168,6 +179,9 @@ function localStore() {
     async signIn() { const s = read(); s.user = { id: "local", email: "modo local" }; write(s); authCb(s.user); return s.user; },
     async signUp() { return { user: await this.signIn(), needsConfirm: false }; },
     async signOut() { const s = read(); s.user = null; write(s); authCb(null); },
+    isRecovery: false,
+    async resetPassword() {},
+    async updatePassword() {},
 
     async listHabits() { return read().habits.map(normalizeHabit); },
     async createHabit(h) {

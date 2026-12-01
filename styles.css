@@ -544,3 +544,5 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .say { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; transition: color .2s, background-color .2s; }
 .say.on { color: var(--accent); background: var(--accent-soft); animation: bump 1s var(--spring) infinite; }
 .chat-tools .chip svg { width: 14px; height: 14px; }
+
+.forgot { display: block; margin: 14px auto 0; font-size: 14px; font-weight: 500; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }

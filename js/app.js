@@ -1,7 +1,7 @@
 import { store } from "./store.js";
 import { sfx, isSoundOn, setSound } from "./sound.js";
 import { ui, habitIcon, HABIT_ICONS } from "./icons.js";
-import { esc, h, toast } from "./kit.js";
+import { esc, h, toast, openSheet } from "./kit.js";
 import { renderGoals, refreshGoals } from "./goals.js";
 import { renderCoach } from "./coach.js";
 import { stopSpeaking, stopListening } from "./voice.js";
@@ -71,8 +71,10 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => appl
 
 
 // ═══ Arranque ═════════════════════════════════════════════════════════
+let recovering = store.isRecovery;
 async function boot() {
-  store.onAuthChange((user) => {
+  store.onAuthChange((user, ev) => {
+    if (ev === "PASSWORD_RECOVERY") { recovering = true; if (S.user && document.querySelector(".tabbar")) openNewPassword(); }
     if (user && !S.user) { S.user = user; loadAndShow(); }
     else if (!user && S.user) { S.user = null; S.habits = []; S.done = new Set(); S.goals = []; S.tasks = []; S.chat = null; S.analyses = null; renderAuth(); }
   });
@@ -95,6 +97,28 @@ async function loadData() {
 async function loadAndShow() {
   try { await loadData(); } catch (e) { toast(e.message); }
   renderShell();
+  if (recovering) openNewPassword();
+}
+
+// Llegó desde el mail de recuperación: ya está logueado, le pedimos la contraseña nueva
+function openNewPassword() {
+  if (document.querySelector(".sheet")) return;
+  recovering = false;
+  const s = openSheet("Nueva contraseña", `
+    <p class="muted" style="margin:0 0 14px">Elegí una contraseña nueva para tu cuenta.</p>
+    <label class="field">${ui("lock", 20)}<input type="password" data-pw placeholder="Contraseña nueva (mín. 6)" autocomplete="new-password" minlength="6"></label>
+    <div class="auth-error" data-err></div>
+    <div class="sheet-actions"><button class="btn btn-primary" data-save>Guardar contraseña</button></div>`);
+  if (!s) return;
+  const { sheet, close } = s;
+  const pw = sheet.querySelector("[data-pw]"), errEl = sheet.querySelector("[data-err]");
+  setTimeout(() => pw.focus(), 350);
+  sheet.querySelector("[data-save]").onclick = async (e) => {
+    if (pw.value.length < 6) { errEl.textContent = "Tiene que tener al menos 6 caracteres."; return; }
+    e.currentTarget.disabled = true;
+    try { await store.updatePassword(pw.value); sfx.save(); close(); toast("Contraseña cambiada ✓"); }
+    catch (err) { errEl.textContent = err.message; e.currentTarget.disabled = false; }
+  };
 }
 
 // Lo que las vistas de Metas y Coach necesitan de acá
@@ -145,6 +169,7 @@ function renderAuth() {
         <label class="field">${ui("lock", 20)}<input type="password" name="password" placeholder="Contraseña" autocomplete="current-password" minlength="6" required></label>
         <div class="auth-error"></div>
         <button class="btn btn-primary" type="submit">Ingresar</button>
+        <button class="forgot" type="button" data-forgot>¿Olvidaste tu contraseña?</button>
       </form>
       <p class="auth-note">Tus datos se guardan en la nube y los ves desde cualquier dispositivo.</p>`}
     </section>`);
@@ -156,11 +181,25 @@ function renderAuth() {
   }
   let tab = "in";
   const tabs = el.querySelector(".auth-tabs"), form = el.querySelector("form");
-  const btn = form.querySelector("button"), errEl = el.querySelector(".auth-error");
+  const btn = form.querySelector("button[type=submit]"), errEl = el.querySelector(".auth-error");
+  const forgot = form.querySelector("[data-forgot]");
+  forgot.onclick = async () => {
+    const email = form.email.value.trim();
+    errEl.style.color = "";
+    if (!email) { errEl.textContent = "Escribí tu email arriba y tocá de nuevo."; form.email.focus(); return; }
+    forgot.disabled = true;
+    try {
+      await store.resetPassword(email);
+      errEl.style.color = "var(--success)";
+      errEl.textContent = "Listo: si ese email tiene cuenta, te llegó un mail para crear una contraseña nueva. Revisá también spam.";
+    } catch (err) { errEl.textContent = err.message; }
+    forgot.disabled = false;
+  };
   tabs.querySelectorAll("button").forEach((b) => b.onclick = () => {
     tab = b.dataset.t; tabs.dataset.tab = tab; sfx.tap();
     tabs.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     btn.textContent = tab === "in" ? "Ingresar" : "Crear cuenta";
+    forgot.hidden = tab !== "in";
     form.password.autocomplete = tab === "in" ? "current-password" : "new-password";
     errEl.textContent = "";
   });
