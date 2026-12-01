@@ -156,7 +156,16 @@ function translateAuthError(msg = "") {
   if (m.includes("invalid login")) return "Email o contraseña incorrectos.";
   if (m.includes("email not confirmed")) return "Todavía no confirmaste tu email. Revisá tu bandeja de entrada.";
   if (m.includes("already registered")) return "Ese email ya tiene cuenta. Probá iniciar sesión.";
-  if (m.includes("password should be")) return "La contraseña tiene que tener al menos 6 caracteres.";
+  if (m.includes("should contain at least one character")) {
+    const need = [];
+    if (/abcdefghijklmnopqrstuvwxyz/.test(msg)) need.push("una minúscula");
+    if (/ABCDEFGHIJKLMNOPQRSTUVWXYZ/.test(msg)) need.push("una mayúscula");
+    if (/0123456789/.test(msg)) need.push("un número");
+    if (/[!@#$%^&*]/.test(msg)) need.push("un símbolo (!@#$…)");
+    return `La contraseña tiene que tener al menos ${need.join(", ") || "un carácter de cada tipo pedido"}.`;
+  }
+  if (m.includes("weak") || m.includes("pwned") || m.includes("easy to guess")) return "Esa contraseña es muy común o se filtró en internet. Elegí otra.";
+  if (m.includes("password should be") && !m.includes("different")) { const n = msg.match(/(\d+)\s*char/i)?.[1] || "6"; return `La contraseña tiene que tener al menos ${n} caracteres.`; }
   if (m.includes("rate limit")) return "Demasiados intentos. Esperá un ratito y probá de nuevo.";
   if (m.includes("should be different")) return "La contraseña nueva tiene que ser distinta a la anterior.";
   if (m.includes("unable to validate email") || m.includes("invalid format")) return "Ese email no parece válido.";
